@@ -1,0 +1,48 @@
+name: tasks-s15 CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+env:
+  IMAGE_NAME: tasks-s15
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: services/tasks/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install flake8 pytest
+          pip install -r services/tasks/requirements.txt
+
+      - name: Lint with flake8
+        run: |
+          flake8 services/tasks/main.py services/tasks/store.py services/tasks/servicer.py services/sync-worker/worker.py
+
+      - name: Test with pytest
+        run: |
+          cd services/tasks && pytest
+
+      - name: Build Docker images
+        run: |
+          docker compose build
+
+      - name: Upload build context
+        uses: actions/upload-artifact@v4
+        with:
+          name: week-17-capstone
+          path: .

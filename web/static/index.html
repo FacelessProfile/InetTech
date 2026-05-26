@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DASHBOARD</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="bar">
+    <div>
+      <h1>Service * tasks-s15</h1>
+      <p class="muted">Группа 432 REST <code>/api/tasks</code> через gateway</p>
+    </div>
+    <span class="pill" id="status">…</span>
+  </header>
+
+  <main class="grid">
+    <section class="card">
+      <h2>Новая задача</h2>
+      <form id="form">
+        <label>Название
+          <input name="title" required maxlength="500" placeholder="Например: сдать отчёт по НОЦу" />
+        </label>
+        <label>Срок (<code>due</code>, строка)
+          <input name="due" maxlength="200" placeholder="2026-05-20 или «пятница»" />
+        </label>
+        <button type="submit">Создать</button>
+      </form>
+      <p class="err" id="err" hidden></p>
+    </section>
+
+    <section class="card grow">
+      <h2>Список</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>id</th><th>title</th><th>due</th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="muted" id="empty">Задач пока нет.</p>
+    </section>
+  </main>
+
+  <script>
+    const rows = document.getElementById("rows");
+    const empty = document.getElementById("empty");
+    const err = document.getElementById("err");
+    const status = document.getElementById("status");
+    const form = document.getElementById("form");
+
+    async function loadTasks() {
+      err.hidden = true;
+      status.textContent = "попытка подключения…";
+      try {
+        const r = await fetch("/api/tasks");
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const data = await r.json();
+        rows.innerHTML = "";
+        data.forEach((t) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td class="mono">${t.id}</td><td>${escapeHtml(t.title)}</td><td>${escapeHtml(t.due)}</td>`;
+          rows.appendChild(tr);
+        });
+        empty.style.display = data.length ? "none" : "block";
+        status.textContent = "online";
+      } catch (e) {
+        status.textContent = "offline";
+        err.textContent = e.message || String(e);
+        err.hidden = false;
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      err.hidden = true;
+      const fd = new FormData(form);
+      const body = { title: fd.get("title").trim(), due: (fd.get("due") || "").trim() };
+      try {
+        const r = await fetch("/api/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!r.ok) {
+          const t = await r.text();
+          throw new Error(t || "HTTP " + r.status);
+        }
+        form.reset();
+        await loadTasks();
+      } catch (e) {
+        err.textContent = e.message || String(e);
+        err.hidden = false;
+      }
+    });
+
+    loadTasks();
+  </script>
+</body>
+</html>

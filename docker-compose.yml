@@ -1,0 +1,32 @@
+services:
+  tasks:
+    build:
+      context: ./services/tasks
+    image: tasks-s15-tasks:latest
+    container_name: tasks-container
+    labels:
+      app.kubernetes.io/name: tasks-app
+    expose:
+      - "8276"
+      - "50051"
+    ports:
+      - "8276:8276"
+
+  sync-worker:
+    build:
+      context: ./services/sync-worker
+    image: tasks-s15-sync:latest
+    depends_on:
+      - tasks
+    environment:
+      TASKS_GRPC_TARGET: tasks:50051
+      SYNC_INTERVAL_SEC: "30"
+
+  web:
+    build:
+      context: ./web
+    image: tasks-s15-web:latest
+    depends_on:
+      - tasks
+    ports:
+      - "8080:80"
