@@ -1,49 +1,73 @@
-# Финальный проект
+# tasks-s15 (week-17 capstone)
 
-## Задача
-Поздравляем! Вы дошли до финала. Теперь у вас есть набор знаний, который необходимо объединить в общую картину: REST, gRPC, Docker, K8s, CI/CD.
-Пришло время собрать всё это вместе в один финальный проект.
+## Русский
 
-## Ваш вариант
-`variants/<GROUP>/<STUDENT_ID>/week-17.json`
-Там описана тема вашего проекта (например, "Сервис доставки еды" или "Трекер задач").
+Небольшой учебный проект для недели 17. Он объединяет несколько микросервисов: фронт на nginx, backend на FastAPI и межсервисное общение по gRPC.
 
-## Что нужно сделать
-1. **Архитектура**:
-   - Спроектируйте систему из 2-3 микросервисов.
-   - Опишите её в `ARCHITECTURE.md` (кто с кем общается, какие базы данных, какие протоколы).
-2. **Реализация**:
-   - Напишите код сервисов (можно переиспользовать код с прошлых недель).
-   - Выберите протокол осознанно: где-то REST для фронтенда, где-то gRPC для межсервисного общения.
-3. **Инфраструктура**:
-   - Упакуйте всё в Docker.
-   - Напишите docker-compose для локального запуска.
-   - (Опционально) Helm чарт для Кубернетиса.
-   - Настройте (или опишите) CI пайплайн.
-4. **Сдача**:
-   - Проект должен запускаться одной командой и иметь документацию.
+Сущность: `task`  
+Поле: `due` (строка)  
+Код проекта: `tasks-s15`
 
-## Что сдавать
-1. Полный код проекта.
-2. `ARCHITECTURE.md`.
-3. Инструкция по запуску.
+### Быстрый запуск
 
-## Как проверить
-```bash
-GROUP=432 STUDENT_ID=s15 make test WEEK=17
-```
-Для проверки `ARCHITECTURE.md` подставляется ваш вариант из `variants/$GROUP/$STUDENT_ID/week-17.json` (поле `project_code` должно встречаться в тексте архитектуры). Для варианта 432/s15 это `tasks-s15`.
-
-Без переменных по умолчанию используется другой вариант и тест может не пройти.
-
-## Запуск capstone tasks-s15 (вариант 432 / s15)
-
-Из каталога этой недели (`weeks/week-17` относительно корня репозитория курса):
+Из каталога `weeks/week-17`:
 
 ```bash
 docker compose up --build
 ```
 
-Откройте в браузере: http://localhost:8080/ (dashboard). Прямой REST: http://localhost:8276/api/tasks
+Открой в браузере:
+- dashboard: http://localhost:8080/
+- REST API: http://localhost:8276/api/tasks
 
-Подробности и схема сервисов — в `ARCHITECTURE.md`.
+Создать задачу можно через веб-форму на странице, а также через `POST /api/tasks` (JSON с `title` и `due`).
+
+### Тесты недели 17
+
+Запуск курса из корня репозитория:
+
+```bash
+GROUP=432 STUDENT_ID=s15 make test WEEK=17
+```
+
+Тест проверяет `ARCHITECTURE.md` по `project_code` из варианта.
+
+### Где смотреть детали
+
+Описание компонентов и взаимодействий: `ARCHITECTURE.md`.
+
+## English
+
+This is a small capstone project for week 17. It combines multiple microservices: an nginx frontend, a FastAPI backend, and internal communication over gRPC.
+
+Domain entity: `task`  
+Field: `due` (string)  
+Project code: `tasks-s15`
+
+### Quick start
+
+From `weeks/week-17`:
+
+```bash
+docker compose up --build
+```
+
+Open in your browser:
+- dashboard: http://localhost:8080/
+- REST API: http://localhost:8276/api/tasks
+
+You can create tasks using the web form or directly via `POST /api/tasks` with JSON body `{ "title": "...", "due": "..." }`.
+
+### Week 17 tests
+
+Run the course check from the repository root:
+
+```bash
+GROUP=432 STUDENT_ID=s15 make test WEEK=17
+```
+
+The test validates `ARCHITECTURE.md` using the `project_code` from your variant.
+
+### More details
+
+See `ARCHITECTURE.md` for the service diagram and responsibilities.
