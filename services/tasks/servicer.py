@@ -4,12 +4,19 @@ import grpc
 
 from tasks.v1 import tasks_pb2, tasks_pb2_grpc
 
+from db import DatabaseUnavailable
 import store
 
 
 class TasksServicer(tasks_pb2_grpc.TasksServiceServicer):
     def ListTasks(self, request, context):
-        tasks = store.list_tasks()
+        try:
+            tasks = store.list_tasks()
+        except DatabaseUnavailable:
+            context.abort(
+                grpc.StatusCode.UNAVAILABLE,
+                "database unavailable",
+            )
         out = [
             tasks_pb2.Task(id=t["id"], title=t["title"], due=t["due"])
             for t in tasks
@@ -22,5 +29,11 @@ class TasksServicer(tasks_pb2_grpc.TasksServiceServicer):
                 grpc.StatusCode.INVALID_ARGUMENT,
                 "title is required",
             )
-        t = store.create_task(request.title, request.due)
+        try:
+            t = store.create_task(request.title, request.due)
+        except DatabaseUnavailable:
+            context.abort(
+                grpc.StatusCode.UNAVAILABLE,
+                "database unavailable",
+            )
         return tasks_pb2.Task(id=t["id"], title=t["title"], due=t["due"])

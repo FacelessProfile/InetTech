@@ -6,7 +6,8 @@
 
 Сущность: `task`  
 Поле: `due` (строка)  
-Код проекта: `tasks-s15`
+Код проекта: `tasks-s15`  
+Хранилище: PostgreSQL
 
 ### Быстрый запуск
 
@@ -32,9 +33,13 @@ GROUP=432 STUDENT_ID=s15 make test WEEK=17
 
 Тест проверяет `ARCHITECTURE.md` по `project_code` из варианта.
 
+### Kubernetes
+
+Манифесты: `k8s/`. Rolling update без простоя для `tasks-app` и `web`. Инструкция: `k8s/README.md`.
+
 ### Где смотреть детали
 
-Описание компонентов и взаимодействий: `ARCHITECTURE.md`.
+Описание компонентов, обработки ошибок и деплоя: `ARCHITECTURE.md`. Ответы на вопросы защиты: `questions.md`.
 
 ## English
 
@@ -42,7 +47,8 @@ This is a small capstone project for week 17. It combines multiple microservices
 
 Domain entity: `task`  
 Field: `due` (string)  
-Project code: `tasks-s15`
+Project code: `tasks-s15`  
+Storage: PostgreSQL
 
 ### Quick start
 
@@ -68,6 +74,10 @@ GROUP=432 STUDENT_ID=s15 make test WEEK=17
 
 The test validates `ARCHITECTURE.md` using the `project_code` from your variant.
 
+### Kubernetes
+
+Manifests are in `k8s/` (rolling update, readiness probes). See `k8s/README.md`.
+
 ### More details
 
-See `ARCHITECTURE.md` for the service diagram and responsibilities.
+See `ARCHITECTURE.md` and `questions.md`.

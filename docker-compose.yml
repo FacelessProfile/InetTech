@@ -1,11 +1,40 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tasks-postgres
+    environment:
+      POSTGRES_USER: tasks
+      POSTGRES_PASSWORD: tasks
+      POSTGRES_DB: tasks
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tasks -d tasks"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports:
+      - "5432:5432"
+
   tasks:
     build:
       context: ./services/tasks
     image: tasks-s15-tasks:latest
     container_name: tasks-container
+    networks:
+      default:
+        aliases:
+          - tasks-svc-s15
     labels:
       app.kubernetes.io/name: tasks-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://tasks:tasks@postgres:5432/tasks
+      DB_CONNECT_RETRIES: "30"
+      DB_CONNECT_DELAY_SEC: "1"
     expose:
       - "8276"
       - "50051"
@@ -17,16 +46,24 @@ services:
       context: ./services/sync-worker
     image: tasks-s15-sync:latest
     depends_on:
-      - tasks
+      tasks:
+        condition: service_started
     environment:
-      TASKS_GRPC_TARGET: tasks:50051
+      TASKS_GRPC_TARGET: tasks-svc-s15:50051
       SYNC_INTERVAL_SEC: "30"
+      RETRY_MAX_ATTEMPTS: "3"
+      CB_FAILURE_THRESHOLD: "5"
+      CB_RECOVERY_SEC: "30"
 
   web:
     build:
       context: ./web
     image: tasks-s15-web:latest
     depends_on:
-      - tasks
+      tasks:
+        condition: service_started
     ports:
       - "8080:80"
+
+volumes:
+  postgres_data:

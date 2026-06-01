@@ -5,12 +5,13 @@ from contextlib import asynccontextmanager
 from concurrent.futures import ThreadPoolExecutor
 
 import grpc
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from tasks.v1 import tasks_pb2_grpc
 
 import store
+from db import DatabaseUnavailable, wait_until_ready
 from servicer import TasksServicer
 
 logging.basicConfig(level=logging.INFO)
@@ -30,6 +31,7 @@ class TaskOut(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    wait_until_ready()
     executor = ThreadPoolExecutor(max_workers=8)
     server = grpc.server(executor)
     tasks_pb2_grpc.add_TasksServiceServicer_to_server(TasksServicer(), server)
@@ -48,15 +50,39 @@ app = FastAPI(title="tasks-svc-s15", lifespan=lifespan)
 
 
 @app.get("/api/tasks", response_model=list[TaskOut])
-def http_list_tasks():
-    return store.list_tasks()
+def http_list_tasks(response: Response):
+    try:
+        return store.list_tasks()
+    except DatabaseUnavailable as exc:
+        log.warning("degraded read: %s", exc)
+        response.headers["X-Service-Status"] = "degraded"
+        return []
 
 
 @app.post("/api/tasks", response_model=TaskOut, status_code=201)
 def http_create_task(body: TaskCreate):
-    return store.create_task(body.title, body.due)
+    try:
+        return store.create_task(body.title, body.due)
+    except DatabaseUnavailable as exc:
+        log.error("create failed: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail="database unavailable",
+        ) from exc
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "tasks-svc-s15"}
+    db_ok = store.is_available()
+    return {
+        "status": "ok" if db_ok else "degraded",
+        "service": "tasks-svc-s15",
+        "database": "up" if db_ok else "down",
+    }
+
+
+@app.get("/ready")
+def ready():
+    if not store.is_available():
+        raise HTTPException(status_code=503, detail="not ready")
+    return {"ready": True}

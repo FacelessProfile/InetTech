@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS tasks (
+    id UUID PRIMARY KEY,
+    title VARCHAR(500) NOT NULL,
+    due VARCHAR(200) NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks (due);

@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sync-worker-config
+  namespace: tasks-s15
+data:
+  TASKS_GRPC_TARGET: tasks-svc-s15:50051
+  SYNC_INTERVAL_SEC: "30"
+  RETRY_MAX_ATTEMPTS: "3"
+  RETRY_BASE_DELAY_SEC: "1"
+  RETRY_MAX_DELAY_SEC: "8"
+  CB_FAILURE_THRESHOLD: "5"
+  CB_RECOVERY_SEC: "30"
+  GRPC_TIMEOUT_SEC: "5"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sync-worker
+  namespace: tasks-s15
+  labels:
+    app: sync-worker
+    project: tasks-s15
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: sync-worker
+  template:
+    metadata:
+      labels:
+        app: sync-worker
+        project: tasks-s15
+    spec:
+      containers:
+        - name: sync-worker
+          image: tasks-s15-sync:latest
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: sync-worker-config

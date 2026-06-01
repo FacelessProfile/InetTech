@@ -1,107 +1,85 @@
 # Architecture for tasks-s15
 
-Это финальный проект по неделе 17. Я сделал небольшой сервис учета задач и добавил к нему минимальный веб-дашборд, чтобы показать связку REST, gRPC и Docker Compose.
+Финальный проект недели 17: микросервисное приложение учета задач с REST, gRPC, PostgreSQL, Docker Compose и Kubernetes.
 
-Проект по варианту: **tasks-s15** (группа 432, student_id s15). Доменные сущности относятся к ресурсу `task` и имеют поле `due` типа строка.
+Проект: **tasks-s15** (группа 432, student_id s15). Сущность `task`, поле `due` (строка).
+
+## Критерии разделения на сервисы
+
+1. **Граница ответственности**: `tasks-svc-s15` отвечает за данные и API задач, `sync-worker` за фоновую синхронизацию, `web` за UI и прокси.
+2. **Разные протоколы**: браузер работает через HTTP, межсервисное взаимодействие через gRPC.
+3. **Независимое масштабирование и обновление**: backend и worker обновляются отдельно.
+4. **Слабая связанность**: падение worker не блокирует REST API для пользователя.
 
 ## Компоненты
 
-Система состоит из трех частей.
+### tasks-svc-s15 (`tasks-container`)
 
-### tasks-svc-s15
-
-Расположен в `services/tasks`.
-
-Роль:
-- принимает REST запросы от фронта
-- предоставляет gRPC контракт для межсервисного общения
-
-REST часть:
-- порт: 8276
-- gateway префикс из варианта: `/api`
-- нужный маршрут: `/api/tasks`
-- операции: список задач и создание задач
-
-gRPC часть:
-- пакет и сервис из варианта: `tasks.v1.TasksService`
-- методы: `ListTasks`, `CreateTask`
-- порт gRPC: 50051
-
-Хранилище:
-- in-memory список в процессе сервиса (без внешней БД), чтобы проект был компактным и легко запускался одной командой.
+- REST: `GET/POST /api/tasks`, `GET /health`, `GET /ready`
+- gRPC: `tasks.v1.TasksService` (`ListTasks`, `CreateTask`) на порту 50051
+- Хранилище: **PostgreSQL** (таблица `tasks`)
+- При старте: ожидание БД с retry (`DB_CONNECT_RETRIES`)
 
 ### sync-worker
 
-Расположен в `services/sync-worker`.
-
-Зачем он нужен:
-- чтобы второй микросервис реально обращался к `tasks-svc-s15` по gRPC
-- показать слабую связанность: веб и REST живут независимо от того, что делает worker
-
-Что делает worker:
-- каждые `SYNC_INTERVAL_SEC` (по умолчанию 30 секунд) делает gRPC вызов `ListTasks` к `tasks-svc-s15:50051`
-- логирует количество задач в ответе
-- при ошибках связи не падает весь проект, а просто пишет предупреждение и пробует снова на следующем тике
-
-Очереди и сложная маршрутизация не добавлялись намеренно. Для учебного проекта достаточно периодического gRPC клиента.
+- Периодический gRPC `ListTasks`
+- **Retry** с экспоненциальной задержкой (`RETRY_MAX_ATTEMPTS`, `RETRY_BASE_DELAY_SEC`)
+- **Circuit breaker** (`CB_FAILURE_THRESHOLD`, `CB_RECOVERY_SEC`): при серии ошибок пропускает тики до восстановления
 
 ### web (nginx)
 
-Расположен в `web`.
+- Статический dashboard
+- Прокси `/api/*` -> `tasks-svc-s15:8276`
 
-Роль nginx:
-- отдает статический `index.html` и `style.css`
-- проксирует API
+### postgres
 
-Проксирование сделано под формат варианта:
-- все запросы `/api/*` отправляются на `tasks:8276`
+- Постоянное хранение задач
+- Init-скрипт: `deploy/init.sql`
 
-То есть браузер ходит на `/api/tasks`, а внутри это попадает на REST API сервиса задач.
+## Обработка ошибок
 
-## Поток данных
+| Сценарий | Поведение |
+|----------|-----------|
+| БД недоступна при чтении | Graceful degradation: `GET /api/tasks` возвращает `[]`, заголовок `X-Service-Status: degraded` |
+| БД недоступна при записи | `POST /api/tasks` -> HTTP 503 |
+| Health | `GET /health` -> `status: degraded`, `database: down` |
+| Readiness (K8s) | `GET /ready` -> 503, pod не получает трафик |
+| gRPC при сбое БД | `UNAVAILABLE` |
+| Worker: временный сбой | Retry до 3 попыток |
+| Worker: серия сбоев | Circuit breaker открывается, тики пропускаются |
 
-1) Пользователь создает задачу в браузере:
-- браузер -> nginx -> FastAPI `POST /api/tasks`
-- сервис добавляет задачу в in-memory store и возвращает JSON
+## Стек технологий
 
-2) worker периодически проверяет данные по gRPC:
-- sync-worker -> gRPC `ListTasks` -> tasks-svc-s15
-- worker пишет в лог, сколько задач вернул сервис
+- **Python + FastAPI**: быстрый REST API и валидация через Pydantic
+- **gRPC + protobuf**: контрактное межсервисное API из варианта
+- **PostgreSQL**: надежное хранение данных задач
+- **Docker Compose**: локальный запуск всей системы
+- **Kubernetes**: rolling update без простоя для `tasks-app` и `web`
 
-## Наблюдаемость
+## Деплой и zero downtime
 
-- `tasks` и `sync-worker` используют стандартный модуль `logging`.
-- У сервиса задач есть `GET /health`, чтобы быстро убедиться, что контейнер поднялся и отвечает.
-
-## Kubernetes (как в варианте)
-
-В варианте указаны имена:
-- приложение: `tasks-app`
-- контейнер: `tasks-container`
-- project_code: `tasks-s15`
-
-В `docker-compose.yml` используются согласованные имена контейнеров и метки, чтобы потом было проще перенести идею на Kubernetes манифесты или Helm.
-
-## Локальный запуск
-
-Из `weeks/week-17`:
+### Docker Compose (разработка)
 
 ```bash
 docker compose up --build
 ```
 
-Доступно:
-- dashboard: http://localhost:8080/
-- REST отладка: http://localhost:8276/api/tasks
+### Kubernetes
 
-Остановка:
-- `Ctrl+C` или `docker compose down`
+Манифесты в `k8s/`:
+
+- `tasks-app`: `replicas: 2`, `RollingUpdate` с `maxUnavailable: 0`, `maxSurge: 1`
+- `readinessProbe` на `/ready`, `startupProbe` на `/health`
+- Обновление: `kubectl rollout status deployment/tasks-app -n tasks-s15`
+
+Подробнее: `k8s/README.md`
+
+## Локальные адреса
+
+- Dashboard: http://localhost:8080/
+- REST: http://localhost:8276/api/tasks
+- PostgreSQL: localhost:5432 (user/password/db: `tasks`)
 
 ## CI/CD
 
-В репозитории курса есть workflow, который:
-- запускает pytest для `services/tasks`
-- собирает образы через `docker compose build` из `weeks/week-17`
-- выгружает артефакты сборки
-
-Файл: `.github/workflows/week-17-capstone.yml`
+`.github/workflows/week-17-capstone.yml`: pytest, flake8, `docker compose build`.

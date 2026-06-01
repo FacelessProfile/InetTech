@@ -7,7 +7,7 @@ from main import app
 
 
 def setup_function():
-    store._tasks.clear()
+    store.clear_memory_for_tests()
 
 
 def test_list_and_create():
