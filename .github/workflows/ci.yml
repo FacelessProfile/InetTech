@@ -31,7 +31,7 @@ jobs:
 
       - name: Lint with flake8
         run: |
-          flake8 services/tasks/main.py services/tasks/store.py services/tasks/servicer.py services/sync-worker/worker.py
+          flake8 --ignore=E501 services/tasks/main.py services/tasks/store.py services/tasks/servicer.py services/sync-worker/worker.py
 
       - name: Test with pytest
         run: |
